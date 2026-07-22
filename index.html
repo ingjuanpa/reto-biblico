@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reto Bíblico Interactivo</title>
+<style>
+:root{
+  --bg:#f5f7fb; --card:#ffffff; --ink:#172033; --muted:#687086;
+  --accent:#2e6de6; --good:#14956f; --bad:#d64545; --warn:#d78b08;
+  --shadow:0 12px 35px rgba(26,38,74,.12);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+  background:linear-gradient(180deg,#eef4ff,#f8f9fc);
+  color:var(--ink);
+}
+.app{width:min(820px,100%);margin:auto;padding:18px 14px 40px}
+header{text-align:center;padding:10px 6px 18px}
+h1{font-size:clamp(28px,6vw,44px);margin:4px 0 8px}
+.subtitle{color:var(--muted);font-size:16px;line-height:1.45}
+.card{background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+.setup{display:grid;gap:12px}
+label{font-weight:700;font-size:14px}
+input{
+  width:100%;padding:14px 16px;border:1px solid #d9deea;border-radius:14px;
+  font-size:17px;outline:none
+}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(46,109,230,.12)}
+button{
+  border:0;border-radius:16px;padding:14px 18px;font-size:16px;
+  font-weight:800;cursor:pointer
+}
+.primary{background:var(--accent);color:white}
+.secondary{background:#edf2ff;color:#234c9b}
+.danger{background:#fff0f0;color:#a22f2f}
+.share{background:#1aa35f;color:white}
+button:disabled{opacity:.5;cursor:not-allowed}
+.topbar{
+  display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:10px;margin-bottom:14px
+}
+.badge{background:#edf2ff;border-radius:999px;padding:9px 13px;font-weight:800}
+.timer{
+  font-variant-numeric:tabular-nums;background:#111827;color:#fff;
+  border-radius:999px;padding:9px 13px;font-weight:900
+}
+.level{font-weight:900}
+.grid{
+  display:grid;grid-template-columns:repeat(8,1fr);gap:6px;
+  background:#dce3f0;padding:8px;border-radius:20px;touch-action:manipulation;
+}
+.cell{
+  aspect-ratio:1;display:grid;place-items:center;background:white;border-radius:12px;
+  font-weight:900;font-size:clamp(17px,5vw,26px);user-select:none;
+  border:2px solid transparent;transition:.12s transform,.12s background,.12s color,.12s border-color;
+}
+.cell.selected{transform:scale(.94);border-color:#111827;background:#e8efff}
+.cell.locked{color:white}
+.cell.hinted{border-color:#e0a21a; box-shadow:inset 0 0 0 2px rgba(224,162,26,.15)}
+.status{text-align:center;min-height:28px;margin:14px 0 0;font-weight:800}
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.how{font-size:15px;line-height:1.55;color:#39435b}
+.result{text-align:center}
+.bigtime{font-size:56px;font-weight:950;letter-spacing:-2px;margin:10px 0}
+.rank{font-size:20px;font-weight:900;color:var(--good)}
+.small{font-size:13px;color:var(--muted)}
+.hidden{display:none!important}
+.clues{display:grid;gap:10px;margin:14px 0 16px}
+.clue{
+  border:1px solid #e4e8f2;border-radius:18px;padding:12px 14px;background:#fbfcff
+}
+.clueHead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px}
+.clueLabel{font-weight:900;color:#38508c;font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+.clue.done{border-color:#b5e7d6;background:#f2fff9}
+.inlineBtn{
+  padding:8px 10px;border-radius:12px;font-size:13px;font-weight:900;background:#fff7e6;color:#8b5b00
+}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px}
+@media(max-width:640px){
+  .card{padding:14px;border-radius:20px}
+  .grid{gap:4px;padding:6px}
+  .cell{border-radius:9px}
+  .topbar{grid-template-columns:1fr auto}
+  .level{grid-column:1/-1}
+  .controls{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div style="font-size:36px">✝️</div>
+  <h1>Reto Bíblico</h1>
+  <div class="subtitle">
+    Descubre personajes y conceptos bíblicos a partir de frases. Gana quien complete los tres niveles en el menor tiempo.
+  </div>
+</header>
+
+<section id="setupCard" class="card">
+  <div class="setup">
+    <div>
+      <label for="player">Nombre del participante</label>
+      <input id="player" maxlength="30" placeholder="Escribe tu nombre">
+    </div>
+    <button id="startBtn" class="primary">Comenzar reto</button>
+    <div class="small">Cada palabra tiene una frase como pista y un botón que resalta hasta 2 letras en el tablero, una por una.</div>
+  </div>
+</section>
+
+<section id="gameCard" class="card hidden">
+  <div class="topbar">
+    <div class="level" id="levelLabel">Nivel 1 de 3</div>
+    <div class="badge" id="scoreLabel">0 / 4</div>
+    <div class="badge" id="hintInfo">Pistas de 2 letras</div>
+    <div class="timer" id="timer">00:00.0</div>
+  </div>
+
+  <div id="clues" class="clues"></div>
+  <div id="grid" class="grid" aria-label="Tablero de letras"></div>
+  <div id="status" class="status">Toca la primera letra de una palabra.</div>
+
+  <div class="controls">
+    <button id="undoBtn" class="secondary">Deshacer Última</button>
+    <button id="clearBtn" class="secondary">Limpiar trazo</button>
+    <button id="giveUpBtn" class="danger">Me rindo</button>
+    <button id="restartBtn" class="secondary">Reiniciar</button>
+  </div>
+
+  <details style="margin-top:14px">
+    <summary style="font-weight:900;cursor:pointer">Cómo se juega</summary>
+    <div class="how">
+      Selecciona letras una a una. Cada nueva casilla debe tocar la anterior por arriba, abajo, izquierda o derecha.
+      Debajo del tablero verás frases que describen personajes o conceptos bíblicos. Si te cuesta una palabra,
+      puedes usar su botón <strong>Pista (+1 letra)</strong>, que revela dos letras dentro de esa respuesta.
+      Si tocas de nuevo la primera letra sombreada, se borra la selección completa.
+    </div>
+  </details>
+</section>
+
+<section id="resultCard" class="card result hidden">
+  <div id="resultEmoji" style="font-size:44px">🏆</div>
+  <h2 id="congrats">¡Reto completado!</h2>
+  <div class="bigtime" id="finalTime">00:00.0</div>
+  <div class="rank" id="bestText"></div>
+  <p id="summary"></p>
+  <p id="details"></p>
+  <div style="margin-top:18px">
+    <button id="againBtn" class="secondary">Jugar otra vez</button>
+  </div>
+</section>
+
+<footer>Dinámica para grupos cristianos · Funciona en celular y computador</footer>
+</div>
+
+<script>
+const COLORS = ['#118bd2','#ff523d','#08ad7d','#d6389e','#7a55d8','#e69a17'];
+
+const levels = [
+  {
+    entries:[
+      {answer:'NOE', clue:'Construyó un arca por obediencia a Dios.'},
+      {answer:'RUT', clue:'Mujer moabita recordada por su fidelidad a Noemí.'},
+      {answer:'FE', clue:'Confianza firme en Dios, aun sin ver.'},
+      {answer:'CRUZ', clue:'Símbolo central del sacrificio de Jesús.'}
+    ],
+    paths:{
+      NOE:[[0,0],[0,1],[1,1]],
+      RUT:[[0,4],[1,4],[2,4]],
+      FE:[[3,0],[3,1]],
+      CRUZ:[[5,2],[5,3],[5,4],[6,4]]
+    }
+  },
+  {
+    entries:[
+      {answer:'PEDRO', clue:'Apóstol pescador que negó a Jesús tres veces y luego fue restaurado.'},
+      {answer:'ZEBEDEO', clue:'Apellido de los apóstoles hermanos Juan y Santiago.'},
+      {answer:'PABLO', clue:'Apóstol misionero que antes se llamaba Saulo.'},
+      {answer:'DAVID', clue:'Rey que venció a Goliat.'}
+    ],
+    paths:{
+      PEDRO:[[0,0],[1,0],[2,0],[2,1],[2,2]],
+      ZEBEDEO:[[0,3],[0,4],[1,4],[2,4],[2,5],[3,5],[3,6]],
+      PABLO:[[4,0],[4,1],[5,1],[6,1],[6,2]],
+      DAVID:[[4,4],[5,4],[5,5],[5,6],[6,6]]
+    }
+  },
+  {
+    entries:[
+      {answer:'JESUS', clue:'Hijo de Dios nacido en Belén.'},
+      {answer:'GRACIA', clue:'Favor inmerecido que Dios concede.'},
+      {answer:'PERDON', clue:'Acto de dejar la ofensa y reconciliar.'},
+      {answer:'MILAGRO', clue:'Hecho extraordinario realizado por el poder de Dios.'}
+    ],
+    paths:{
+      JESUS:[[0,0],[0,1],[1,1],[2,1],[2,2]],
+      GRACIA:[[0,4],[1,4],[2,4],[2,5],[2,6],[3,6]],
+      PERDON:[[4,0],[4,1],[5,1],[6,1],[6,2],[6,3],[7,3]],
+      MILAGRO:[[4,5],[5,5],[6,5],[6,6],[5,6],[4,6],[4,7]]
+    }
+  }
+];
+
+let levelIndex=0, solved=new Set(), selected=[], locked=new Map(), hintedCells=new Set();
+let hintState={}, startTime=0, rafId=null, finalMs=0, endedByGiveUp=false, hintsUsed=0;
+
+const el=id=>document.getElementById(id);
+const setupCard=el('setupCard'), gameCard=el('gameCard'), resultCard=el('resultCard');
+const gridEl=el('grid'), statusEl=el('status'), cluesEl=el('clues');
+
+function fmt(ms){
+  const total=ms/1000, m=Math.floor(total/60), s=total-m*60;
+  return `${String(m).padStart(2,'0')}:${s.toFixed(1).padStart(4,'0')}`;
+}
+function tick(){
+  const liveMs = (performance.now()-startTime) + (hintsUsed*10000);
+  el('timer').textContent=fmt(liveMs);
+  rafId=requestAnimationFrame(tick);
+}
+function currentLevel(){ return levels[levelIndex]; }
+
+function buildLevel(){
+  solved=new Set(); selected=[]; locked=new Map(); hintedCells=new Set(); hintState={};
+  const L=currentLevel();
+  el('levelLabel').textContent=`Nivel ${levelIndex+1} de ${levels.length}`;
+  el('scoreLabel').textContent=`0 / ${L.entries.length}`;
+  el('hintInfo').textContent='Pistas: hasta 2 letras por palabra';
+  cluesEl.innerHTML='';
+
+  L.entries.forEach((entry, i)=>{
+    hintState[entry.answer]={usedCount:0, maxHints:Math.min(2, entry.answer.length), indices:new Set()};
+    const div=document.createElement('div');
+    div.className='clue'; div.id='clue-'+entry.answer;
+    div.innerHTML = `
+      <div class="clueHead">
+        <div class="clueLabel">Pista ${i+1}</div>
+        <button class="inlineBtn" id="hint-${entry.answer}">Pista (+1 letra)</button>
+      </div>
+      <div>${entry.clue}</div>
+    `;
+    cluesEl.appendChild(div);
+    document.getElementById('hint-'+entry.answer).onclick=()=>revealOneLetter(entry.answer);
+  });
+
+  const letters=Array.from({length:8},()=>Array.from({length:8},()=>String.fromCharCode(65+Math.floor(Math.random()*26))));
+  for(const entry of L.entries){
+    L.paths[entry.answer].forEach(([r,c],idx)=>letters[r][c]=entry.answer[idx]);
+  }
+
+  gridEl.innerHTML='';
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const b=document.createElement('button');
+    b.className='cell'; b.textContent=letters[r][c]; b.dataset.r=r; b.dataset.c=c;
+    b.addEventListener('click',()=>pick(r,c,b));
+    gridEl.appendChild(b);
+  }
+  paintHintedCells();
+  statusEl.textContent='Toca la primera letra de una palabra.';
+}
+
+function updateMask(answer){}
+
+function cellAt(r,c){ return gridEl.children[r*8+c]; }
+
+function pick(r,c,node){
+  const key=`${r},${c}`;
+  if(locked.has(key)) return;
+
+  const idx=selected.findIndex(x=>x.r===r && x.c===c);
+  if(idx>=0){
+    if(idx===0){
+      selected=[]; repaintSelection();
+      statusEl.textContent='Selección borrada.';
+      return;
+    }
+    selected=selected.slice(0,idx+1);
+    repaintSelection();
+    checkWord();
+    return;
+  }
+
+  if(selected.length){
+    const last=selected[selected.length-1];
+    if(Math.abs(last.r-r)+Math.abs(last.c-c)!==1){
+      statusEl.textContent='Esa casilla no está junto a la anterior.';
+      return;
+    }
+  }
+
+  selected.push({r,c,node});
+  repaintSelection();
+  checkWord();
+}
+
+function repaintSelection(){
+  [...gridEl.children].forEach(x=>x.classList.remove('selected'));
+  selected.forEach(x=>x.node.classList.add('selected'));
+}
+function paintHintedCells(){
+  [...gridEl.children].forEach(x=>x.classList.remove('hinted'));
+  hintedCells.forEach(key=>{
+    const [r,c]=key.split(',').map(Number);
+    const node=cellAt(r,c);
+    if(node && !node.classList.contains('locked')) node.classList.add('hinted');
+  });
+}
+
+function revealOneLetter(answer){
+  if(solved.has(answer)) return;
+  const state = hintState[answer];
+  if(state.usedCount >= state.maxHints) return;
+
+  const path = currentLevel().paths[answer];
+  const candidateOrder = [0, answer.length-1];
+  let idxToReveal = null;
+  for(const idx of candidateOrder){
+    if(idx >= 0 && idx < answer.length && !state.indices.has(idx)){
+      idxToReveal = idx;
+      break;
+    }
+  }
+  if(idxToReveal === null){
+    for(let i=0; i<answer.length; i++){
+      if(!state.indices.has(i)){
+        idxToReveal = i;
+        break;
+      }
+    }
+  }
+  if(idxToReveal === null) return;
+
+  state.indices.add(idxToReveal);
+  state.usedCount += 1;
+  hintsUsed += 1;
+
+  const [r,c] = path[idxToReveal];
+  hintedCells.add(`${r},${c}`);
+
+  updateMask(answer);
+  const btn=el('hint-'+answer);
+  if(btn){
+    if(state.usedCount >= state.maxHints){
+      btn.disabled=true;
+      btn.textContent='Pistas agotadas';
+    } else {
+      btn.textContent='Pista (+1 letra)';
+    }
+  }
+  paintHintedCells();
+  el('hintInfo').textContent = `Pistas usadas: ${hintsUsed}`;
+  statusEl.textContent=`Se reveló 1 letra. Penalización: +10 segundos.`;
+}
+
+function checkWord(){
+  const text=selected.map(x=>x.node.textContent).join('');
+  const entries=currentLevel().entries;
+  const answers=entries.map(e=>e.answer);
+  const match=answers.find(w=>!solved.has(w)&&w===text);
+  const possible=answers.some(w=>!solved.has(w)&&w.startsWith(text));
+
+  if(match){
+    const color=COLORS[answers.indexOf(match)%COLORS.length];
+    selected.forEach(x=>{
+      const key=`${x.r},${x.c}`;
+      locked.set(key,color);
+      hintedCells.delete(key);
+      x.node.classList.remove('selected','hinted');
+      x.node.classList.add('locked');
+      x.node.style.background=color;
+      x.node.style.borderColor=color;
+    });
+    solved.add(match);
+    const clue=el('clue-'+match);
+    if(clue) clue.classList.add('done');
+    const btn=el('hint-'+match);
+    if(btn){ btn.disabled=true; btn.textContent='Resuelta'; }
+    updateMask(match);
+    selected=[];
+    paintHintedCells();
+    el('scoreLabel').textContent=`${solved.size} / ${entries.length}`;
+    statusEl.textContent=`¡Correcto! Encontraste ${match}.`;
+    if(solved.size===entries.length) setTimeout(nextLevel,450);
+  }else if(!possible && text.length>1){
+    statusEl.textContent='Ese camino no forma una respuesta válida.';
+  }else{
+    statusEl.textContent=text || 'Toca la primera letra de una palabra.';
+  }
+}
+
+function nextLevel(){
+  if(levelIndex<levels.length-1){
+    levelIndex++;
+    buildLevel();
+  }else{
+    finish(false);
+  }
+}
+
+function finish(giveUp){
+  cancelAnimationFrame(rafId);
+  const rawMs = performance.now()-startTime;
+  finalMs = rawMs + (hintsUsed*10000);
+  endedByGiveUp = giveUp;
+  gameCard.classList.add('hidden');
+  resultCard.classList.remove('hidden');
+
+  const name=el('player').value.trim() || 'Participante';
+  const details = `Tiempo base: ${fmt(rawMs)} · Pistas usadas: ${hintsUsed} · Penalización: ${fmt(hintsUsed*10000)}`;
+  el('details').textContent = details;
+
+  if(giveUp){
+    el('resultEmoji').textContent='⏹️';
+    el('congrats').textContent=`Juego detenido, ${name}`;
+    el('summary').textContent=`Has detenido el reto con ${countSolvedTotal()} palabras completadas hasta ese momento.`;
+    el('bestText').textContent='Puedes volver a intentarlo cuando quieras.';
+  }else{
+    el('resultEmoji').textContent='🏆';
+    el('congrats').textContent=`¡Muy bien, ${name}!`;
+    el('summary').textContent='Completaste los tres niveles del Reto Bíblico.';
+    const key='retoBiblicoMejorTiempoPenalizado';
+    const old=Number(localStorage.getItem(key)||0);
+    if(!old || finalMs<old){
+      localStorage.setItem(key,String(finalMs));
+      el('bestText').textContent='¡Nuevo récord en este dispositivo!';
+    } else {
+      el('bestText').textContent=`Mejor tiempo penalizado guardado: ${fmt(old)}`;
+    }
+  }
+  el('finalTime').textContent=fmt(finalMs);
+}
+
+function countSolvedTotal(){
+  return (levelIndex*4) + solved.size;
+}
+
+el('startBtn').onclick=()=>{
+  if(!el('player').value.trim()){ el('player').focus(); return; }
+  levelIndex=0; endedByGiveUp=false; hintsUsed=0;
+  setupCard.classList.add('hidden');
+  resultCard.classList.add('hidden');
+  gameCard.classList.remove('hidden');
+  buildLevel();
+  startTime=performance.now();
+  cancelAnimationFrame(rafId);
+  tick();
+};
+
+el('undoBtn').onclick=()=>{
+  if(selected.length){
+    selected.pop();
+    repaintSelection();
+    statusEl.textContent=selected.map(x=>x.node.textContent).join('') || 'Trazo deshecho.';
+  }
+};
+el('clearBtn').onclick=()=>{
+  selected=[]; repaintSelection(); statusEl.textContent='Trazo limpiado.';
+};
+el('restartBtn').onclick=()=>{
+  if(confirm('¿Deseas reiniciar el reto desde el inicio?')){
+    cancelAnimationFrame(rafId);
+    levelIndex=0;
+    hintsUsed=0;
+    buildLevel();
+    startTime=performance.now();
+    tick();
+  }
+};
+el('giveUpBtn').onclick=()=>{
+  if(confirm('¿Seguro que deseas detener el juego?')){
+    finish(true);
+  }
+};
+el('againBtn').onclick=()=>{
+  resultCard.classList.add('hidden');
+  setupCard.classList.remove('hidden');
+  hintsUsed=0;
+  el('timer').textContent='00:00.0';
+};
+</script>
+</body>
+</html>
